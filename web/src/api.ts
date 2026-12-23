@@ -5,7 +5,7 @@ type Transport = (path: string, init: RequestInit) => Promise<Response>
 let transport: Transport = (path, init) => fetch(path, init)
 /** نسخهٔ نمایشی، همین سرور را داخل مرورگر اجرا می‌کند و فقط این تابع را عوض می‌کند. */
 /** چیزهایی که به میزبان صفحه بستگی دارد؛ نسخهٔ نمایشی عوضشان می‌کند. */
-export const host = { embedded: false, note: '' }
+export const host = { embedded: false, canDownload: true, note: '' }
 export const setTransport = (t: Transport) => { transport = t }
 
 export async function api<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {

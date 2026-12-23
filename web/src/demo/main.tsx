@@ -43,5 +43,6 @@ const server = createApp({
 })
 setTransport(async (path, init) => server.fetch(new Request(`http://demo.local${path}`, init)))
 host.embedded = true
+host.canDownload = window.self === window.top
 host.note = ' با بستن صفحه همه‌چیز از نو شروع می‌شود.'
 createRoot(document.getElementById('root')!).render(<MemoryRouter><App /></MemoryRouter>)
