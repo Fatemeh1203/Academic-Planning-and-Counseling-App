@@ -29,12 +29,12 @@ export function adminRoutes(deps: Deps) {
     const rows = db.all<UserRow & { counselor_name: string | null }>(
       "SELECT u.*, k.name AS counselor_name FROM users u LEFT JOIN users k ON k.id = u.counselor_id WHERE (? = '' OR u.name LIKE ? ESCAPE '\\' OR u.mobile = ?) ORDER BY CASE u.role WHEN 'admin' THEN 0 WHEN 'counselor' THEN 1 ELSE 2 END, u.created_at DESC LIMIT 100", q, like, q)
     return c.json({
-      users: rows.map((u) => ({ id: u.id, name: u.name, mobile: mask(u.mobile), role: u.role, plan: planOf(db, u.id), disabled: !!u.disabled_at, createdAt: u.created_at, counselorId: u.counselor_id, counselorName: u.counselor_name })),
+      users: rows.map((u) => ({ id: u.id, name: u.name, mobile: mask(u.mobile), role: u.role, plan: planOf(db, u.id), disabled: !!u.disabled_at, communityBanned: !!u.community_ban_at, createdAt: u.created_at, counselorId: u.counselor_id, counselorName: u.counselor_name })),
       counselors: db.all("SELECT id, name FROM users WHERE role='counselor' AND disabled_at IS NULL ORDER BY name"),
     })
   })
   app.patch('/users/:id', async (c) => {
-    const b = await body(c, z.object({ role: z.enum(['student', 'counselor', 'admin']).optional(), disabled: z.boolean().optional(), counselorId: id.nullable().optional() }))
+    const b = await body(c, z.object({ role: z.enum(['student', 'counselor', 'admin']).optional(), disabled: z.boolean().optional(), communityBanned: z.boolean().optional(), counselorId: id.nullable().optional() }))
     const uid = param(c), ip = deps.getIp(c), actor = c.var.user.id
     const u = db.get<UserRow>('SELECT * FROM users WHERE id=?', uid)
     if (!u) throw notFound()
@@ -50,6 +50,10 @@ export function adminRoutes(deps: Deps) {
         db.run('UPDATE users SET disabled_at=? WHERE id=?', b.disabled ? Date.now() : null, uid)
         if (b.disabled) db.run('DELETE FROM sessions WHERE user_id=?', uid)
         audit(db, actor, b.disabled ? 'user.disabled' : 'user.enabled', uid, ip)
+      }
+      if (b.communityBanned !== undefined && b.communityBanned !== !!u.community_ban_at) {
+        db.run('UPDATE users SET community_ban_at=? WHERE id=?', b.communityBanned ? Date.now() : null, uid)
+        audit(db, actor, b.communityBanned ? 'community.ban' : 'community.unban', uid, ip)
       }
       if (b.counselorId !== undefined) {
         if (b.counselorId && !db.get("SELECT 1 AS x FROM users WHERE id=? AND role='counselor' AND disabled_at IS NULL", b.counselorId)) throw badInput('این مشاور فعال نیست.')

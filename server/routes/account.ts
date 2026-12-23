@@ -8,6 +8,7 @@ import { body, code, mobile, param, password, text } from '../lib/http.ts'
 import { clearToken } from '../lib/session-cookie.ts'
 import { audit } from '../services/audit.ts'
 import { isMinor, meDto } from '../services/auth.ts'
+import { eraseCommunity } from '../services/community.ts'
 import { consumeOtp, issueOtp } from '../services/otp.ts'
 
 export function accountRoutes(deps: Deps) {
@@ -85,6 +86,7 @@ export function accountRoutes(deps: Deps) {
     audit(db, id, 'data.exported', id, deps.getIp(c))
     return c.json({
       profile, subjects: own('subjects'), blocks: own('blocks'), exams: own('exams'), focus: own('focus_sessions'), courses: own('courses'),
+      posts: own('posts'), comments: own('comments'), votes: own('votes'), reports: own('reports'), trackSteps: own('track_steps'),
       payments: own('payments').map(({ authority: _a, ...p }) => p), subscriptions: own('subscriptions'),
       messages: db.all<{ from_student: number; body_enc: string; created_at: number }>('SELECT from_student, body_enc, created_at FROM messages WHERE student_id = ? ORDER BY created_at', id)
         .map((m) => ({ from: m.from_student ? 'me' : 'counselor', at: m.created_at, body: open(config.dataKey, m.body_enc, id) })),
@@ -98,6 +100,7 @@ export function accountRoutes(deps: Deps) {
     db.tx(() => {
       // نوبت‌های آینده برای دیگران آزاد می‌شود و متن نوبت‌های گذشته پاک می‌شود.
       db.run('UPDATE slots SET student_id=NULL, booked_at=NULL, topic_enc=NULL, note_enc=NULL, meeting_url=NULL WHERE student_id = ?', u.id)
+      eraseCommunity(db, u.id)
       db.run('DELETE FROM otps WHERE mobile = ?', u.mobile)
       db.run('DELETE FROM users WHERE id = ?', u.id)
     })

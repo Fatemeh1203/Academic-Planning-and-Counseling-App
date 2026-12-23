@@ -93,6 +93,35 @@ CREATE TABLE audit_log (
 );
 CREATE INDEX audit_time ON audit_log(created_at);
 `,
+  `
+ALTER TABLE users ADD COLUMN nick TEXT;
+ALTER TABLE users ADD COLUMN nick_key TEXT;
+ALTER TABLE users ADD COLUMN community_ban_at INTEGER;
+CREATE UNIQUE INDEX users_nick ON users(nick_key);
+CREATE TABLE posts (
+  id TEXT PRIMARY KEY, user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  topic TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
+  created_at INTEGER NOT NULL, active_at INTEGER NOT NULL, accepted_id TEXT, hidden_at INTEGER, deleted_at INTEGER
+);
+CREATE INDEX posts_active ON posts(active_at);
+CREATE INDEX posts_user ON posts(user_id);
+CREATE TABLE comments (
+  id TEXT PRIMARY KEY, post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  parent_id TEXT REFERENCES comments(id) ON DELETE CASCADE, reply_to TEXT,
+  user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  body TEXT NOT NULL, created_at INTEGER NOT NULL, hidden_at INTEGER, deleted_at INTEGER
+);
+CREATE INDEX comments_post ON comments(post_id, created_at);
+CREATE INDEX comments_user ON comments(user_id);
+CREATE TABLE votes (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, target_id TEXT NOT NULL, PRIMARY KEY (target_id, user_id)) WITHOUT ROWID;
+CREATE TABLE reports (
+  id TEXT PRIMARY KEY, user_id TEXT REFERENCES users(id) ON DELETE SET NULL, target_id TEXT NOT NULL,
+  reason TEXT NOT NULL, created_at INTEGER NOT NULL, resolved_at INTEGER, UNIQUE (user_id, target_id)
+);
+CREATE INDEX reports_open ON reports(resolved_at, target_id);
+CREATE TABLE thread_seen (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, post_id TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE, seen_at INTEGER NOT NULL, PRIMARY KEY (user_id, post_id)) WITHOUT ROWID;
+CREATE TABLE track_steps (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, step_id TEXT NOT NULL, done_at INTEGER NOT NULL, PRIMARY KEY (user_id, step_id)) WITHOUT ROWID;
+`,
 ]
 
 export function migrate(db: Db) {

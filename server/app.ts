@@ -8,6 +8,7 @@ import { accountRoutes } from './routes/account.ts'
 import { adminRoutes } from './routes/admin.ts'
 import { authRoutes } from './routes/auth.ts'
 import { billingRoutes } from './routes/billing.ts'
+import { communityRoutes, moderationRoutes } from './routes/community.ts'
 import { counselingRoutes } from './routes/counseling.ts'
 import { counselorRoutes } from './routes/counselor.ts'
 import { studyRoutes } from './routes/study.ts'
@@ -58,8 +59,10 @@ export function createApp(deps: Deps) {
     ['/study', 'student', studyRoutes(deps)],
     ['/billing', 'student', billingRoutes(deps)],
     ['/counseling', 'student', counselingRoutes(deps)],
+    ['/community', null, communityRoutes(deps)],
     ['/counselor', 'counselor', counselorRoutes(deps)],
     ['/admin', 'admin', adminRoutes(deps)],
+    ['/admin/reports', 'admin', moderationRoutes(deps)],
   ] as const) {
     if (role) { signedIn.use(path, requireRole(role)); signedIn.use(`${path}/*`, requireRole(role)) }
     signedIn.route(path, routes)

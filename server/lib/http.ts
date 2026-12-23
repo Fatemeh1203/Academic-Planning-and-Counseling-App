@@ -16,7 +16,7 @@ export async function body<S extends z.ZodType>(c: Context, schema: S): Promise<
 
 export const text = (max: number, label: string) =>
   z.string().transform((s) => s.replace(/[\u0000-\u0008\u000B-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '').trim())
-    .pipe(z.string().min(1, `${label} را بنویسید.`).max(max, `${label} خیلی طولانی است.`))
+    .pipe(z.string().min(1, `${label} رو بنویس.`).max(max, `${label} خیلی طولانیه.`))
 export const optionalText = (max: number) => z.string().max(max, 'متن خیلی طولانیه.').transform((s) => s.trim()).default('')
 export const mobile = z.string()
   .transform((s) => toLatinDigits(s).replace(/[\s-]/g, '').replace(/^(\+98|0098|98)(?=9)/, '0'))

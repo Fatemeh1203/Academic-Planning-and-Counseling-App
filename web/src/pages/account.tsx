@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, LogOut } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { LEVELS, type Field, type Level } from '../../../shared/catalog.ts'
 import { fa, money, jShort, tehranDateOf } from '../../../shared/dates.ts'
@@ -46,14 +46,14 @@ export function PayCallback() {
   return <main className="pay"><Tizpa mood={ok ? 'cheer' : 'think'} size={150} />{ok && <Burst big />}<h1>{ok ? `پلن ${PLAN_COPY[r.planId!].name} فعال شد` : 'پرداخت انجام نشد'}</h1><p>{ok ? (r.refId ? `کد پیگیری: ${fa(r.refId)}` : 'رسید در بخش اشتراک ثبت شد.') : 'اگه مبلغی از حسابت کم شده، درگاه برش می‌گردونه.'}</p><Button kind="primary" onClick={() => nav(ok ? '/app' : '/app/billing', { replace: true })}>{ok ? 'بزن بریم' : 'برگشت به پلن‌ها'}</Button></main>
 }
 
-export function GuardianNote() {
+export function GuardianNote({ children = 'برای خرید، گفت‌وگو با مشاور و نوشتن تو کارگاه، یه بار تأیید پدر، مادر یا سرپرستت لازمه.' }: { children?: ReactNode }) {
   const [open, setOpen] = useState(false)
-  return <><div className="note warn"><p>برای خرید و گفت‌وگو با مشاور، یه بار تأیید پدر، مادر یا سرپرستت لازمه.</p><Button onClick={() => setOpen(true)}>ثبت رضایت</Button></div>{open && <Guardian onClose={() => setOpen(false)} />}</>
+  return <><div className="note warn"><p>{children}</p><Button onClick={() => setOpen(true)}>ثبت رضایت</Button></div>{open && <Guardian onClose={() => setOpen(false)} />}</>
 }
 function Guardian({ onClose }: { onClose: () => void }) {
   const [mobile, setMobile] = useState(''), [code, setCode] = useState(''), [sent, setSent] = useState<{ demoCode?: string } | null>(null), { act, busy } = useAct()
-  return <Modal title="رضایت پدر، مادر یا سرپرست" onClose={onClose}><form className="form" onSubmit={async (e) => { e.preventDefault(); if (!sent) return void act(async () => setSent(await post('/me/guardian/request', { mobile }))); if (await act(() => post('/me/guardian/confirm', { mobile, code }), { ok: 'رضایت ثبت شد', refresh: ['me'] })) onClose() }}>
-    {sent ? <><DemoCode code={sent.demoCode} /><p>کدی رو که به گوشی‌شون رسیده وارد کن. وارد کردن کد یعنی با ساخت حساب، خرید و گفت‌وگوی تو با مشاور موافقن.</p><CodeInput value={code} onChange={setCode} /></> : <Input label="شمارهٔ موبایلشون" type="tel" required value={mobile} onChange={(e) => setMobile(e.target.value)} hint="فقط برای ثبت همین رضایت استفاده می‌شه." />}
+  return <Modal title="رضایت پدر، مادر یا سرپرست" onClose={onClose}><form className="form" onSubmit={async (e) => { e.preventDefault(); if (!sent) return void act(async () => setSent(await post('/me/guardian/request', { mobile }))); if (await act(() => post('/me/guardian/confirm', { mobile, code }), { ok: 'رضایت ثبت شد', refresh: ['me', 'lab'] })) onClose() }}>
+    {sent ? <><DemoCode code={sent.demoCode} /><p>کدی رو که به گوشی‌شون رسیده وارد کن. وارد کردن کد یعنی با ساخت حساب، خرید، گفت‌وگوی تو با مشاور و نوشتن تو کارگاه عمومی با نام مستعار موافقن.</p><CodeInput value={code} onChange={setCode} /></> : <Input label="شمارهٔ موبایلشون" type="tel" required value={mobile} onChange={(e) => setMobile(e.target.value)} hint="فقط برای ثبت همین رضایت استفاده می‌شه." />}
     <Button type="submit" kind="primary" busy={busy}>{sent ? 'تأیید' : 'ارسال کد'}</Button></form></Modal>
 }
 

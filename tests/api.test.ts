@@ -178,6 +178,67 @@ test('خروجی داده و حذف کامل حساب', async () => {
   for (const x of ['users', 'subjects', 'sessions', 'subscriptions']) expect(t.deps.db.all(`SELECT * FROM ${x}`)).toHaveLength(0)
   expect(t.deps.db.get<any>('SELECT * FROM payments')!.user_id).toBeNull()
 })
+test('کارگاه: نام مستعار، کامنت و پاسخ، رأی، پاسخ پذیرفته و بی‌نام ماندن', async () => {
+  const t = setup(), a = await t.student(), b = await t.student(), post = { topic: 'python', kind: 'question', title: 'لیست', body: 'چطور؟ `x[0]`' }
+  expect((await a.post('/community/posts', post)).body.error.code).toBe('needs_nick')
+  const nick = (c: typeof a, n: string) => c.call('PUT', '/community/nick', { nick: n, acceptRules: true })
+  for (const bad of ['آزمایش', 'مشاور خوب', 'ab', '09121234567', '<b>x</b>']) expect((await nick(a, bad)).status).toBe(400)
+  expect((await nick(a, 'کد باز')).status).toBe(200)
+  expect((await nick(b, 'كدباز')).status).toBe(400)
+  expect((await nick(b, 'ستاره')).status).toBe(200)
+  const pid = (await a.post('/community/posts', post)).body.id
+  const c1 = (await b.post(`/community/posts/${pid}/comments`, { body: 'این‌طوری' })).body.id
+  expect((await a.get('/community/me')).body.fresh).toBe(1)
+  expect((await a.get('/community/posts')).body.posts[0]).toMatchObject({ comments: 1, fresh: 1, mine: true })
+  const c2 = (await a.post(`/community/posts/${pid}/comments`, { body: 'ممنون', replyTo: c1 })).body.id
+  await b.post(`/community/posts/${pid}/comments`, { body: 'خواهش', replyTo: c2 })
+  const d = (await a.get(`/community/posts/${pid}`)).body
+  expect(d.comments.map((x: any) => x.parentId)).toEqual([null, c1, c1])
+  expect(d.comments[2].replyTo).toBe('کد باز')
+  expect((await a.get('/community/me')).body.fresh).toBe(0)
+  for (const secret of [a.id, b.id, a.mobile, 'آزمایش']) expect(JSON.stringify(d)).not.toContain(secret)
+  expect((await b.post('/community/vote', { id: c1, on: true })).status).toBe(400)
+  await a.post('/community/vote', { id: c1, on: true }); await a.post('/community/vote', { id: c1, on: true })
+  expect((await b.post(`/community/posts/${pid}/accept`, { commentId: c1 })).status).toBe(404)
+  await a.post(`/community/posts/${pid}/accept`, { commentId: c1 })
+  expect((await b.get(`/community/posts/${pid}`)).body).toMatchObject({ acceptedId: c1, comments: [{ votes: 1, voted: false }, {}, {}] })
+  expect((await a.call('DELETE', `/community/comments/${c1}`)).status).toBe(404)
+  await b.call('DELETE', `/community/comments/${c1}`)
+  expect((await a.get(`/community/posts/${pid}`)).body).toMatchObject({ acceptedId: null, comments: [{ gone: 'deleted', body: '', author: null }, {}, {}] })
+  expect((await a.get('/community/posts?topic=web')).body.posts).toHaveLength(0)
+  expect((await b.get('/community/posts?mine=1&q=%D9%84%DB%8C%D8%B3%D8%AA')).body.posts).toHaveLength(1)
+  await a.post('/me/delete', { password: PASS })
+  expect((await b.get(`/community/posts/${pid}`)).status).toBe(404)
+  expect(JSON.stringify(t.deps.db.all('SELECT * FROM posts'))).not.toContain('چطور')
+})
+test('کارگاه: راه تماس رد می‌شود، نوجوان با رضایت می‌نویسد، گزارش و نظارت', async () => {
+  const t = setup(), kid = await t.student(15), m = await t.staff('admin'), us = [await t.student(), await t.student(), await t.student(), await t.student()]
+  expect((await kid.call('PUT', '/community/nick', { nick: 'نوجوان', acceptRules: true })).body.error.code).toBe('needs_guardian')
+  expect((await kid.get('/community/posts')).status).toBe(200)
+  for (const [i, u] of us.entries()) await u.call('PUT', '/community/nick', { nick: `کاربر ${i}`, acceptRules: true })
+  const say = (body: string) => us[0]!.post('/community/posts', { topic: 'ai', kind: 'talk', title: 'سلام', body })
+  for (const bad of ['۰۹۱۲ ۱۲۳ ۴۵۶۷', '+98 912-123-4567', 'https://t.me/x', 'بیا @my_page', 'a.b@gmail.com', '`09121234567`']) expect((await say(bad)).status).toBe(400)
+  const pid = (await say('```\n@app.route("/")\nmail = "a@example.com"\n```\nعدد ۱۴۰۵۱۰۰۲')).body.id
+  expect(pid).toBeTruthy()
+  const flag = (i: number) => us[i]!.post('/community/report', { id: pid, reason: 'rude' })
+  await flag(1); await flag(1); await flag(2)
+  expect((await us[3]!.get(`/community/posts/${pid}`)).status).toBe(200)
+  await flag(3)
+  expect((await us[3]!.get(`/community/posts/${pid}`)).status).toBe(404)
+  expect((await us[1]!.get('/admin/reports')).status).toBe(403)
+  const [r] = (await m.get('/admin/reports')).body
+  expect(r).toMatchObject({ id: pid, count: 3, hidden: true, author: { nick: 'کاربر 0' } })
+  await m.post(`/admin/reports/${pid}`, { action: 'keep' })
+  expect((await us[3]!.get(`/community/posts/${pid}`)).status).toBe(200)
+  await us[1]!.post('/community/report', { id: pid, reason: 'rude' })
+  await m.post(`/admin/reports/${pid}`, { action: 'ban' })
+  expect((await say('دوباره')).body.error.code).toBe('banned')
+  await m.call('PATCH', `/admin/users/${us[0]!.id}`, { communityBanned: false })
+  expect((await say('دوباره')).status).toBe(200)
+  expect((await kid.call('PUT', '/community/steps/py1', { done: true })).status).toBe(200)
+  expect((await kid.call('PUT', '/community/steps/zz', { done: true })).status).toBe(404)
+  expect((await kid.get('/community/steps')).body).toEqual(['py1'])
+})
 test('production با سرویس آزمایشی بالا نمی‌آید', () => {
   const ok = { APP_ORIGIN: 'https://a.ir', DATA_KEY: 'a'.repeat(64), SMS_PROVIDER: 'kavenegar', KAVENEGAR_API_KEY: 'k', KAVENEGAR_OTP_TEMPLATE: 'o', KAVENEGAR_GUARDIAN_TEMPLATE: 'g', PAYMENT_GATEWAY: 'zarinpal', ZARINPAL_MERCHANT_ID: 'm' }
   expect(loadEnv(ok).APP_MODE).toBe('production')

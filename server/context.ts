@@ -21,6 +21,7 @@ export interface UserRow {
   availability: string; day_start_min: number
   guardian_mobile: string | null; guardian_consent_at: number | null
   counselor_id: string | null; share_progress: number
+  nick: string | null; nick_key: string | null; community_ban_at: number | null
   onboarded_at: number | null; disabled_at: number | null; created_at: number
 }
 export interface AppEnv { Variables: { user: UserRow; sessionHash: string; plan: PlanId; ent: Entitlements } }

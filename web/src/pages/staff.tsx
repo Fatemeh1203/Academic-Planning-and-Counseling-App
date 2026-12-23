@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { REPORT_REASONS, type ReportReason } from '../../../shared/community.ts'
 import { FIELDS, LEVELS } from '../../../shared/catalog.ts'
 import { addDays, fa, hours, money, todayInTehran } from '../../../shared/dates.ts'
 import { PLAN_COPY, type PlanId } from '../../../shared/plans.ts'
@@ -11,6 +12,7 @@ import { Button, Empty, Field, Input, JDate, Loaded, Modal, PageHead, Select, Ti
 import { PAY_STATUS } from './account.tsx'
 import { Chat } from './counsel.tsx'
 import { Board, DayPick } from './plan.tsx'
+import { Rich } from './lab.tsx'
 import { DayChart, SubjectMeters } from './tools.tsx'
 
 interface S { id: string; name: string; level: string | null; field: string | null; share: boolean; active: boolean }
@@ -43,7 +45,7 @@ function SlotEditor({ s, onClose }: { s: Slot; onClose: () => void }) {
 
 // ---------- مدیر
 interface Stats { students: number; newStudents: number; plus: number; pro: number; revenue: number }
-interface U { id: string; name: string; mobile: string; role: 'student' | 'counselor' | 'admin'; plan: PlanId; disabled: boolean; counselorId: string | null }
+interface U { id: string; name: string; mobile: string; role: 'student' | 'counselor' | 'admin'; plan: PlanId; disabled: boolean; communityBanned: boolean; counselorId: string | null }
 const ROLES = { student: 'دانش‌آموز/دانشجو', counselor: 'مشاور', admin: 'مدیر' }
 export function AdminUsers() {
   const stats = useQuery({ queryKey: ['stats'], queryFn: () => get<Stats>('/admin/stats') }).data, [q, setQ] = useState(''), [find, setFind] = useState(''), [edit, setEdit] = useState<U | null>(null)
@@ -54,8 +56,8 @@ export function AdminUsers() {
     {edit && <UserEditor u={edit} counselors={users.data?.counselors ?? []} onClose={() => setEdit(null)} />}</>
 }
 function UserEditor({ u, counselors, onClose }: { u: U; counselors: { id: string; name: string }[]; onClose: () => void }) {
-  const [f, setF] = useState({ role: u.role, disabled: u.disabled, counselorId: u.counselorId }), { act, busy } = useAct()
-  return <Modal title={u.name} onClose={onClose}><form className="form" onSubmit={async (e) => { e.preventDefault(); if (await act(() => patch(`/admin/users/${u.id}`, { role: f.role, disabled: f.disabled, ...(f.role === 'student' && f.counselorId !== u.counselorId ? { counselorId: f.counselorId } : {}) }), { ok: 'ذخیره شد', refresh: ['users', 'stats', 'audit'] })) onClose() }}><Select label="نقش" hint="با تغییر نقش، کاربر از همهٔ دستگاه‌ها خارج می‌شود." value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as U['role'] })}>{Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>{f.role === 'student' && <Select label="مشاور" value={f.counselorId ?? ''} onChange={(e) => setF({ ...f, counselorId: e.target.value || null })}><option value="">تعیین نشده</option>{counselors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>}<label className="check"><input type="checkbox" checked={f.disabled} onChange={(e) => setF({ ...f, disabled: e.target.checked })} />حساب غیرفعال باشد</label><Button type="submit" kind="primary" busy={busy}>ذخیره</Button></form></Modal>
+  const [f, setF] = useState({ role: u.role, disabled: u.disabled, communityBanned: u.communityBanned, counselorId: u.counselorId }), { act, busy } = useAct()
+  return <Modal title={u.name} onClose={onClose}><form className="form" onSubmit={async (e) => { e.preventDefault(); if (await act(() => patch(`/admin/users/${u.id}`, { role: f.role, disabled: f.disabled, communityBanned: f.communityBanned, ...(f.role === 'student' && f.counselorId !== u.counselorId ? { counselorId: f.counselorId } : {}) }), { ok: 'ذخیره شد', refresh: ['users', 'stats', 'audit'] })) onClose() }}><Select label="نقش" hint="با تغییر نقش، کاربر از همهٔ دستگاه‌ها خارج می‌شود." value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as U['role'] })}>{Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>{f.role === 'student' && <Select label="مشاور" value={f.counselorId ?? ''} onChange={(e) => setF({ ...f, counselorId: e.target.value || null })}><option value="">تعیین نشده</option>{counselors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>}<label className="check"><input type="checkbox" checked={f.disabled} onChange={(e) => setF({ ...f, disabled: e.target.checked })} />حساب غیرفعال باشد</label><label className="check"><input type="checkbox" checked={f.communityBanned} onChange={(e) => setF({ ...f, communityBanned: e.target.checked })} />نوشتن در کارگاه بسته باشد</label><Button type="submit" kind="primary" busy={busy}>ذخیره</Button></form></Modal>
 }
 export function AdminMoney() {
   const cfg = useConfig(), q = useQuery({ queryKey: ['payments'], queryFn: () => get<{ id: string; name: string | null; planId: 'plus' | 'pro'; amount: number; status: string; refId: string | null; createdAt: number }[]>('/admin/payments') })
@@ -66,8 +68,16 @@ function Price({ id, value }: { id: 'plus' | 'pro'; value: number }) {
   const [v, setV] = useState(String(value)), { act, busy } = useAct()
   return <form className="panel form" onSubmit={(e) => { e.preventDefault(); act(() => put(`/admin/plans/${id}`, { price: +v }), { ok: 'قیمت عوض شد', refresh: ['config', 'audit'] }) }}><Input label={`پلن ${PLAN_COPY[id].name}، تومان برای ۳۰ روز`} type="number" min={1000} step={1000} required value={v} onChange={(e) => setV(e.target.value)} hint={`${money(+v || 0)} تومان`} /><Button type="submit" busy={busy}>ذخیره</Button></form>
 }
-const ACTIONS: Record<string, string> = { 'account.created': 'ساخت حساب', 'account.deleted': 'حذف حساب', 'login.ok': 'ورود', 'login.failed': 'ورود ناموفق', 'password.reset': 'بازیابی گذرواژه', 'password.changed': 'تغییر گذرواژه', 'guardian.confirmed': 'رضایت سرپرست', 'progress.shared': 'روشن کردن نمایش پیشرفت', 'progress.unshared': 'خاموش کردن نمایش پیشرفت', 'data.exported': 'دریافت داده‌ها', 'payment.paid': 'پرداخت موفق', 'student.viewed': 'دیدن پیشرفت دانش‌آموز', 'user.disabled': 'غیرفعال کردن', 'user.enabled': 'فعال کردن', 'user.counselor': 'تعیین مشاور', 'plan.price': 'تغییر قیمت', 'user.role.student': 'تغییر نقش به دانش‌آموز', 'user.role.counselor': 'تغییر نقش به مشاور', 'user.role.admin': 'تغییر نقش به مدیر' }
+const ACTIONS: Record<string, string> = { 'account.created': 'ساخت حساب', 'account.deleted': 'حذف حساب', 'login.ok': 'ورود', 'login.failed': 'ورود ناموفق', 'password.reset': 'بازیابی گذرواژه', 'password.changed': 'تغییر گذرواژه', 'guardian.confirmed': 'رضایت سرپرست', 'progress.shared': 'روشن کردن نمایش پیشرفت', 'progress.unshared': 'خاموش کردن نمایش پیشرفت', 'data.exported': 'دریافت داده‌ها', 'payment.paid': 'پرداخت موفق', 'student.viewed': 'دیدن پیشرفت دانش‌آموز', 'user.disabled': 'غیرفعال کردن', 'user.enabled': 'فعال کردن', 'user.counselor': 'تعیین مشاور', 'plan.price': 'تغییر قیمت', 'community.keep': 'رد گزارش کارگاه', 'community.remove': 'حذف نوشتهٔ کارگاه', 'community.ban': 'بستن نوشتن در کارگاه', 'community.unban': 'باز کردن نوشتن در کارگاه', 'user.role.student': 'تغییر نقش به دانش‌آموز', 'user.role.counselor': 'تغییر نقش به مشاور', 'user.role.admin': 'تغییر نقش به مدیر' }
 export function AdminAudit() {
   const q = useQuery({ queryKey: ['audit'], queryFn: () => get<{ id: string; action: string; actor: string | null; target: string | null; createdAt: number }[]>('/admin/audit') })
   return <><PageHead title="رویدادهای امنیتی" sub="۱۰۰ رویداد آخر. سابقه تا یک سال نگه داشته می‌شود." /><Loaded q={q}>{(l) => l.length ? <section className="panel"><div className="scroll"><table><thead><tr><th>زمان</th><th>رویداد</th><th>انجام‌دهنده</th><th>مربوط به</th></tr></thead><tbody>{l.map((a) => <tr key={a.id}><td>{when(a.createdAt)}</td><td>{ACTIONS[a.action] ?? a.action}</td><td>{a.actor ?? '—'}</td><td>{a.target ?? '—'}</td></tr>)}</tbody></table></div></section> : <Empty title="هنوز رویدادی نیست" />}</Loaded></>
+}
+
+interface Flagged { id: string; postId: string; title: string | null; body: string; hidden: boolean; author: { nick: string; badge: string | null }; banned: boolean; count: number; reasons: ReportReason[]; at: number }
+export function AdminReports() {
+  const q = useQuery({ queryKey: ['reports'], queryFn: () => get<Flagged[]>('/admin/reports'), refetchInterval: 60_000 }), { act, busy } = useAct()
+  const decide = (id: string, action: 'keep' | 'remove' | 'ban', ok: string) => act(() => post(`/admin/reports/${id}`, { action }), { ok, refresh: ['reports', 'lab', 'audit'] })
+  return <><PageHead title="گزارش‌های کارگاه" sub="نوشته با سه گزارش از سه نفر خودکار پنهان می‌شود تا شما بررسی کنید." /><Loaded q={q}>{(l) => l.length ? <ul className="posts">{l.map((r) => <li key={r.id} className="panel"><div className="post-tags">{r.reasons.map((x) => <span key={x} className="tag bad">{REPORT_REASONS[x]}</span>)}<span>{fa(r.count)} گزارش، {when(r.at)}</span>{r.hidden && <span className="tag sun">پنهان شده</span>}</div>{r.title && <h2>{r.title}</h2>}<Rich text={r.body} /><small>نویسنده: {r.author.nick}{r.author.badge && `، ${r.author.badge}`}</small>
+    <div className="actions"><Button busy={busy} onClick={() => decide(r.id, 'keep', 'نوشته ماند و گزارش بسته شد')}>مشکلی ندارد</Button><Button kind="danger" busy={busy} onClick={() => decide(r.id, 'remove', 'نوشته برداشته شد')}>برداشتن نوشته</Button>{!r.author.badge && <Button kind="danger" busy={busy} onClick={() => decide(r.id, 'ban', 'نوشته برداشته شد و نوشتن برای این کاربر بسته شد')}>برداشتن و بستن نوشتن کاربر</Button>}{!r.hidden && <Link to={`/lab/${r.postId}`}>دیدن در گفت‌وگو</Link>}</div></li>)}</ul> : <Empty title="گزارش بازی نیست" mood="happy" />}</Loaded></>
 }

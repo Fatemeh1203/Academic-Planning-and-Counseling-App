@@ -1,4 +1,5 @@
 import { addDays, tehranToMs, toJ, todayInTehran, weekStart } from '../../shared/dates.ts'
+import { nickKey, type PostKind, type Topic } from '../../shared/community.ts'
 import { generatePlan } from '../../shared/planner.ts'
 import type { Db } from '../db/types.ts'
 import { hashPassword, seal } from '../lib/crypto.ts'
@@ -71,4 +72,36 @@ export async function seedDemo(db: Db, dataKey: string) {
   ;([['ساختمان داده', 'firoozeh', 5, 2], ['ریاضی ۲', 'lajvard', 4, 3], ['مدار منطقی', 'saffron', 3, 3]] as const).forEach(([n, col, w, m], i) => db.run('INSERT INTO subjects VALUES (?,?,?,?,?,?,?)', uid(), free, n, col, w, m, now + i))
   ;([['ترم ۱', 'ریاضی ۱', 3, 15.5], ['ترم ۱', 'فیزیک ۱', 3, 14], ['ترم ۱', 'مبانی برنامه‌سازی', 3, 18.25], ['ترم ۲', 'ریاضی ۲', 3, 16], ['ترم ۲', 'برنامه‌سازی پیشرفته', 3, 19]] as const)
     .forEach(([t, n, u, g], i) => db.run('INSERT INTO courses VALUES (?,?,?,?,?,?,?)', uid(), free, t, n, u, g, now + i))
+
+  // ---- کارگاه: چند گفت‌وگوی ساختگی
+  const nick = (id: string, n: string) => { db.run('UPDATE users SET nick=?, nick_key=? WHERE id=?', n, nickKey(n), id); return id }
+  const star = nick(s, 'ستارهٔ شمالی'), coder = nick(free, 'کدباز'), mentor = nick(counselor, 'سارا رستگار')
+  const post = (author: string, topic: Topic, kind: PostKind, hoursAgo: number, title: string, body: string, votes: string[] = []) => {
+    const id = uid(), at = now - hoursAgo * 3_600_000
+    db.run('INSERT INTO posts (id,user_id,topic,kind,title,body,created_at,active_at) VALUES (?,?,?,?,?,?,?,?)', id, author, topic, kind, title, body, at, at)
+    votes.forEach((v) => db.run('INSERT INTO votes VALUES (?,?)', v, id))
+    return id
+  }
+  const reply = (post: string, author: string, hoursAgo: number, body: string, to: string | null = null, votes: string[] = []) => {
+    const id = uid(), at = now - hoursAgo * 3_600_000
+    db.run('INSERT INTO comments (id,post_id,parent_id,reply_to,user_id,body,created_at) VALUES (?,?,?,?,?,?,?)', id, post, to, to, author, body, at)
+    db.run('UPDATE posts SET active_at=? WHERE id=?', at, post)
+    db.run('INSERT INTO thread_seen VALUES (?,?,?) ON CONFLICT DO UPDATE SET seen_at=excluded.seen_at', author, post, at)
+    votes.forEach((v) => db.run('INSERT INTO votes VALUES (?,?)', v, id))
+    return id
+  }
+  const p1 = post(star, 'python', 'question', 30, 'چرا لیستم از دفعهٔ قبل پر مونده؟', 'یه تابع نوشتم که نمره به لیست اضافه کنه. دفعهٔ دوم که صداش می‌زنم، نمرهٔ قبلی هم هنوز توشه!\n\n```\ndef add(score, scores=[]):\n    scores.append(score)\n    return scores\n\nprint(add(18))  # [18]\nprint(add(15))  # [18, 15]\n```\n\nمگه هر بار یه لیست تازه نمی‌سازه؟', [coder, mentor])
+  const a1 = reply(p1, coder, 28, 'کلاسیک‌ترین تلهٔ پایتون! مقدار پیش‌فرض فقط یک بار ساخته می‌شه، همون وقتی که تابع تعریف می‌شه. پس همهٔ صدا زدن‌ها یه لیست مشترک دارن.\n\n```\ndef add(score, scores=None):\n    if scores is None:\n        scores = []\n    scores.append(score)\n    return scores\n```', null, [star, mentor])
+  reply(p1, star, 27, 'وای درست شد! یعنی این برای عدد و رشته هم پیش میاد؟', a1)
+  reply(p1, coder, 3, 'نه، چون عدد و رشته رو نمی‌شه از داخل عوض کرد. فقط حواست به لیست، دیکشنری و مجموعه باشه.', a1)
+  db.run('UPDATE posts SET accepted_id=? WHERE id=?', a1, p1)
+  const p2 = post(coder, 'data', 'question', 20, 'مدلم روی آموزش ۹۹٪ درسته، روی آزمون ۷۱٪', 'یه درخت تصمیم با `DecisionTreeClassifier()` ساختم. روی دادهٔ آموزش عالیه ولی روی آزمون خراب می‌کنه. دادهٔ بیشتر جمع کنم یا مشکل از جای دیگه است؟', [star])
+  const a2 = reply(p2, mentor, 18, 'مدل داده رو حفظ کرده، یاد نگرفته؛ بهش می‌گن بیش‌برازش. قبل از جمع کردن داده، عمق درخت رو محدود کن، مثلاً `max_depth=4`، و ببین فاصلهٔ دو عدد کم می‌شه یا نه.', null, [coder, star])
+  reply(p2, star, 2, 'مثل من که جواب نمونه‌سؤال‌ها رو حفظ می‌کنم و سر امتحان گیر می‌کنم 😅', a2, [coder])
+  const p3 = post(coder, 'python', 'project', 50, 'آزمون چهارگزینه‌ای خودم رو ساختم', 'سؤال‌ها رو از یه فایل متنی می‌خونه و آخرش می‌گه کدوم‌ها رو غلط زدی. قدم بعدی می‌خوام سؤال‌های غلط رو بیشتر تکرار کنه. به نظرتون از کجا شروع کنم؟', [star, mentor])
+  reply(p3, star, 47, 'برای هر سؤال یه عدد نگه دار که با هر غلط زیاد بشه، بعد سؤال‌ها رو با همون عدد وزن بده. تابع `random.choices` ورودی `weights` داره.', null, [coder])
+  const p4 = post(star, 'ai', 'talk', 12, 'تمرین رو از هوش مصنوعی بپرسم، چیزی یاد می‌گیرم؟', 'وقتی گیر می‌کنم سریع جواب رو می‌پرسم و بعدش حس می‌کنم هیچی یاد نگرفتم. شما چی‌کار می‌کنین؟', [coder])
+  reply(p4, coder, 10, 'من قانون بیست دقیقه دارم: اول بیست دقیقه خودم، بعد فقط یه راهنمایی می‌خوام نه جواب کامل. بعدش هم بدون نگاه کردن از اول می‌نویسمش.', null, [star, mentor])
+  post(coder, 'web', 'question', 6, 'صفحه‌ام راست‌به‌چپ نمی‌شه', 'متن فارسی رو با `text-align: right` راست‌چین کردم ولی نقطهٔ آخر جمله می‌ره اول خط. چی رو جا انداختم؟')
+  for (const step of ['py1', 'py2', 'py3']) db.run('INSERT INTO track_steps VALUES (?,?,?)', s, step, now)
 }
