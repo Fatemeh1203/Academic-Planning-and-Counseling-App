@@ -1,0 +1,197 @@
+import { expect, test, vi } from 'vitest'
+import { loadEnv } from '../server/env.ts'
+import { zarinpal } from '../server/services/payments.ts'
+import { seedDemo } from '../server/services/demo-data.ts'
+import { addDays, tehranDateOf, todayInTehran } from '../shared/dates.ts'
+import { ORIGIN, PASS, setup, subject } from './helpers.ts'
+
+const block = (subjectId: string, startMin = 600) => ({ subjectId, date: todayInTehran(), startMin, durationMin: 60, kind: 'study' })
+
+test('ثبت‌نام، کوکی امن، ورود و خروج', async () => {
+  const t = setup(), a = await t.student()
+  expect(a.cookie()).toMatch(/^__Host-session=/)
+  expect((await a.get('/me')).body).toMatchObject({ plan: 'free', minor: false })
+  await a.post('/auth/logout')
+  expect((await a.get('/me')).status).toBe(401)
+  const bad = await a.post('/auth/login', { mobile: a.mobile, password: 'nope-nope' }), ghost = await a.post('/auth/login', { mobile: '09350000000', password: 'nope-nope' })
+  expect([bad.status, bad.body]).toEqual([ghost.status, ghost.body])
+  expect((await a.post('/auth/login', { mobile: a.mobile, password: PASS })).status).toBe(200)
+  const raw = JSON.stringify(t.deps.db.all('SELECT * FROM sessions'))
+  expect(raw).not.toContain(a.cookie().split('=')[1])
+})
+test('کد پیامکی یک‌بارمصرف است و با تلاش زیاد می‌سوزد', async () => {
+  const t = setup(), c = t.client(), mobile = '09121112233'
+  const r = await c.post('/auth/otp', { mobile, purpose: 'signup' })
+  expect(r.body).toEqual({ ok: true })
+  const real = t.lastCode(mobile), wrong = real === '000000' ? '111111' : '000000'
+  const sign = (code: string) => c.post('/auth/signup', { mobile, code, password: PASS, name: 'x', birthYear: 1380, birthMonth: 1, acceptTerms: true })
+  for (let i = 0; i < 5; i++) expect((await sign(wrong)).status).toBe(400)
+  expect((await sign(real)).status).toBe(400)
+  expect((await c.post('/auth/otp', { mobile, purpose: 'signup' })).status).toBe(429)
+})
+test('بازیابی گذرواژه نشست‌های قبلی را می‌بندد و وجود شماره را لو نمی‌دهد', async () => {
+  const t = setup(), a = await t.student(), c = t.client()
+  t.deps.limiter.clear(`otp-gap:${a.mobile}`)
+  const known = await c.post('/auth/otp', { mobile: a.mobile, purpose: 'reset' }), unknown = await c.post('/auth/otp', { mobile: '09351234567', purpose: 'reset' })
+  expect(known.body).toEqual(unknown.body)
+  expect(t.sent.some((s) => s.mobile === '09351234567')).toBe(false)
+  expect((await c.post('/auth/reset', { mobile: a.mobile, code: t.lastCode(a.mobile), password: 'ramz-e-tazeh-9' })).status).toBe(200)
+  expect((await a.get('/me')).status).toBe(401)
+})
+test('محدودیت تلاش ورود', async () => {
+  const t = setup(), a = await t.student()
+  const codes: number[] = []
+  for (let i = 0; i < 8; i++) codes.push((await a.post('/auth/login', { mobile: a.mobile, password: 'ghalat-ast' })).status)
+  expect(codes.slice(0, 6)).toEqual(Array(6).fill(401))
+  expect(codes[7]).toBe(429)
+})
+test('کارکنان بدون کد دوم وارد نمی‌شوند', async () => {
+  const t = setup(), k = await t.staff('counselor')
+  t.deps.limiter.clear(`otp-gap:${k.mobile}`)
+  await k.post('/auth/logout')
+  expect((await k.post('/auth/login', { mobile: k.mobile, password: PASS })).body).toEqual({ needsCode: true })
+  expect((await k.get('/me')).status).toBe(401)
+  expect((await k.post('/auth/login', { mobile: k.mobile, password: PASS, code: t.lastCode(k.mobile) })).status).toBe(200)
+})
+test('CSRF، نوع محتوا و هدرهای امنیتی', async () => {
+  const t = setup(), a = await t.student()
+  expect((await a.call('POST', '/study/subjects', subject(), { origin: 'https://evil.test' })).status).toBe(403)
+  expect((await a.call('POST', '/study/subjects', subject(), { 'sec-fetch-site': 'cross-site' })).status).toBe(403)
+  expect((await a.call('POST', '/study/subjects', subject(), { 'content-type': 'text/plain' })).status).toBe(403)
+  const h = (await a.get('/me')).headers
+  expect(h.get('content-security-policy')).toContain("script-src 'self'")
+  expect(h.get('content-security-policy')).not.toContain('unsafe')
+  expect(h.get('strict-transport-security')).toBeTruthy()
+  expect(h.get('cache-control')).toBe('no-store')
+})
+test('هیچ‌کس به دادهٔ دیگری دسترسی ندارد', async () => {
+  const t = setup(), a = await t.student(), b = await t.student()
+  const s = (await a.post('/study/subjects', subject())).body.id, bl = (await a.post('/study/blocks', block(s))).body.id
+  expect(bl).toBeTruthy()
+  expect((await b.call('PUT', `/study/subjects/${s}`, subject('هک'))).status).toBe(404)
+  expect((await b.call('DELETE', `/study/blocks/${bl}`)).status).toBe(404)
+  expect((await b.post(`/study/blocks/${bl}/done`, { done: true })).status).toBe(404)
+  expect((await b.post('/study/blocks', block(s))).status).toBe(400)
+  expect((await b.post('/study/exams', { subjectId: s, title: 'x', date: todayInTehran() })).status).toBe(400)
+  for (const p of ['/admin/stats', '/admin/users', '/counselor/students', `/counselor/students/${a.id}`]) expect((await b.get(p)).status).toBe(403)
+  expect((await t.client().get('/study/subjects')).status).toBe(401)
+})
+test('محدودیت پلن رایگان در سرور اجرا می‌شود', async () => {
+  const t = setup(), a = await t.student()
+  for (let i = 0; i < 5; i++) expect((await a.post('/study/subjects', subject(`د${i}`))).status).toBe(200)
+  expect((await a.post('/study/subjects', subject('ششم'))).status).toBe(402)
+  expect((await a.post('/study/auto-plan')).status).toBe(200)
+  expect((await a.post('/study/auto-plan')).status).toBe(402)
+  for (const p of ['/study/report?days=30', '/study/insights', '/counseling', '/counseling/messages']) expect((await a.get(p)).status).toBe(402)
+  expect((await t.buy(a, 'plus')).body.status).toBe('paid')
+  expect((await a.get('/study/report?days=90')).body.byDay).toHaveLength(90)
+  expect((await a.post('/study/auto-plan')).status).toBe(200)
+  expect((await a.get('/counseling')).status).toBe(402)
+})
+test('برنامهٔ خودکار بلوک دستی و انجام‌شده را نگه می‌دارد', async () => {
+  const t = setup(), a = await t.student(), s = (await a.post('/study/subjects', subject())).body.id
+  const d = addDays(todayInTehran(), 2)
+  await a.post('/study/blocks', { ...block(s, 960), date: d, note: 'دستی' })
+  await t.buy(a, 'plus')
+  await a.post('/study/auto-plan'); await a.post('/study/auto-plan')
+  const blocks = (await a.get(`/study/blocks?from=${d}&to=${d}`)).body
+  expect(blocks.filter((b: any) => b.note === 'دستی')).toHaveLength(1)
+  for (let i = 1; i < blocks.length; i++) expect(blocks[i].startMin).toBeGreaterThanOrEqual(blocks[i - 1].startMin + blocks[i - 1].durationMin)
+})
+test('پرداخت: مبلغ از سرور، تأیید یک‌بار، پرداخت دیگران و پرداخت ناموفق', async () => {
+  const verify = vi.fn(async () => ({ ok: true, refId: '77' })), request = vi.fn(async (_: { amountToman: number }) => ({ authority: `A-${request.mock.calls.length}-xxxxxxx`, redirectUrl: 'https://pay.test' }))
+  const t = setup({ gateway: { kind: 'zarinpal', request, verify } }), a = await t.student(), b = await t.student()
+  await a.post('/billing/checkout', { planId: 'plus', amount: 1 })
+  expect(request.mock.calls[0]![0].amountToman).toBe(149000)
+  const v = { authority: 'A-1-xxxxxxx', status: 'OK' }
+  expect((await b.post('/billing/verify', v)).status).toBe(404)
+  await Promise.all([a.post('/billing/verify', v), a.post('/billing/verify', v)])
+  await a.post('/billing/verify', v)
+  expect(t.deps.db.all('SELECT * FROM subscriptions')).toHaveLength(1)
+  verify.mockResolvedValueOnce({ ok: false, refId: null } as any)
+  await b.post('/billing/checkout', { planId: 'pro' })
+  expect((await b.post('/billing/verify', { authority: 'A-2-xxxxxxx', status: 'OK' })).body.status).toBe('failed')
+  expect((await b.get('/me')).body.plan).toBe('free')
+})
+test('ارتقا اعتبار باقی‌مانده را کم می‌کند و پلن بلافاصله عوض می‌شود', async () => {
+  const t = setup(), a = await t.student()
+  await t.buy(a, 'plus')
+  const q = (await a.get('/billing')).body.quotes.pro
+  expect(q.amount).toBeGreaterThanOrEqual(541000); expect(q.amount).toBeLessThan(541100)
+  await t.buy(a, 'pro')
+  expect((await a.get('/me')).body.plan).toBe('pro')
+  expect((await a.post('/billing/checkout', { planId: 'plus' })).status).toBe(400)
+  const end = (await a.get('/me')).body.planEndsAt
+  await t.buy(a, 'pro')
+  expect((await a.get('/me')).body.planEndsAt).toBe(end)
+  expect((await a.get('/billing')).body.upcoming.startsAt).toBe(end)
+})
+test('زیر ۱۸ سال بدون رضایت والد خرید نمی‌کند؛ زیر ۱۳ سال حساب نمی‌سازد', async () => {
+  const t = setup(), kid = await t.student(15)
+  expect((await kid.post('/billing/checkout', { planId: 'plus' })).body.error.code).toBe('needs_guardian')
+  expect((await kid.post('/me/guardian/request', { mobile: kid.mobile })).status).toBe(400)
+  await kid.post('/me/guardian/request', { mobile: '09129998877' })
+  const other = await t.student(15), code = t.lastCode('09129998877')
+  expect((await other.post('/me/guardian/confirm', { mobile: '09129998877', code })).status).toBe(400)
+  expect((await kid.post('/me/guardian/confirm', { mobile: '09129998877', code })).body.guardianConfirmed).toBe(true)
+  expect((await t.buy(kid, 'plus')).body.status).toBe('paid')
+  await expect(t.student(11)).rejects.toThrow('۱۳')
+})
+test('مشاوره: رمزنگاری پیام، اجازهٔ دیدن پیشرفت و رزرو', async () => {
+  const t = setup(), k = await t.staff('counselor'), k2 = await t.staff('counselor'), a = await t.student()
+  await t.buy(a, 'pro')
+  t.deps.db.run('UPDATE users SET counselor_id=? WHERE id=?', k.id, a.id)
+  await a.post('/counseling/messages', { body: 'راز من' })
+  expect(JSON.stringify(t.deps.db.all('SELECT * FROM messages'))).not.toContain('راز')
+  expect((await k.get(`/counselor/students/${a.id}/messages`)).body[0].body).toBe('راز من')
+  expect((await k2.get(`/counselor/students/${a.id}/messages`)).status).toBe(404)
+  expect((await k.get(`/counselor/students/${a.id}`)).body.data).toBeNull()
+  await a.call('PATCH', '/me', { shareProgress: true })
+  expect((await k.get(`/counselor/students/${a.id}`)).body.data.report.byDay).toHaveLength(30)
+  const at = addDays(tehranDateOf(Date.now()), 3)
+  for (const m of [600, 700, 800]) expect((await k.post('/counselor/slots', { date: at, startMin: m, durationMin: 45 })).status).toBe(200)
+  expect((await k.post('/counselor/slots', { date: at, startMin: 620, durationMin: 45 })).status).toBe(400)
+  const open = (await a.get('/counseling')).body.open
+  const book = (i: number) => a.post(`/counseling/slots/${open[i].id}/book`, { topic: 'برنامه' })
+  expect([(await book(0)).status, (await book(0)).status, (await book(1)).status, (await book(2)).status]).toEqual([200, 409, 200, 400])
+  expect((await k.call('PATCH', `/counselor/slots/${open[0].id}`, { meetingUrl: 'javascript:alert(1)' })).status).toBe(400)
+  expect((await k.call('PATCH', `/counselor/slots/${open[0].id}`, { note: 'خصوصی', meetingUrl: 'https://m.test/a' })).status).toBe(200)
+  expect(JSON.stringify((await a.get('/counseling')).body)).not.toContain('خصوصی')
+})
+test('مدیر: شمارهٔ پوشیده، تغییر قیمت، ثبت رویداد', async () => {
+  const t = setup(), m = await t.staff('admin'), a = await t.student()
+  expect(JSON.stringify((await m.get('/admin/users')).body)).not.toContain(a.mobile)
+  expect((await m.call('PUT', '/admin/plans/plus', { price: 199000 })).status).toBe(200)
+  expect((await a.get('/billing')).body.quotes.plus.amount).toBe(199000)
+  expect((await m.call('PATCH', `/admin/users/${m.id}`, { role: 'student' })).status).toBe(400)
+  await m.call('PATCH', `/admin/users/${a.id}`, { disabled: true })
+  expect((await a.get('/me')).status).toBe(401)
+  expect((await m.get('/admin/audit')).body.map((x: any) => x.action)).toEqual(expect.arrayContaining(['plan.price', 'user.disabled']))
+})
+test('خروجی داده و حذف کامل حساب', async () => {
+  const t = setup(), a = await t.student()
+  await a.post('/study/subjects', subject()); await t.buy(a, 'plus')
+  const ex = JSON.stringify((await a.get('/me/export')).body)
+  expect(ex).toContain('ریاضی'); expect(ex).not.toContain('scrypt')
+  expect((await a.post('/me/delete', { password: 'ghalat' })).status).toBe(400)
+  expect((await a.post('/me/delete', { password: PASS })).status).toBe(200)
+  for (const x of ['users', 'subjects', 'sessions', 'subscriptions']) expect(t.deps.db.all(`SELECT * FROM ${x}`)).toHaveLength(0)
+  expect(t.deps.db.get<any>('SELECT * FROM payments')!.user_id).toBeNull()
+})
+test('production با سرویس آزمایشی بالا نمی‌آید', () => {
+  const ok = { APP_ORIGIN: 'https://a.ir', DATA_KEY: 'a'.repeat(64), SMS_PROVIDER: 'kavenegar', KAVENEGAR_API_KEY: 'k', KAVENEGAR_OTP_TEMPLATE: 'o', KAVENEGAR_GUARDIAN_TEMPLATE: 'g', PAYMENT_GATEWAY: 'zarinpal', ZARINPAL_MERCHANT_ID: 'm' }
+  expect(loadEnv(ok).APP_MODE).toBe('production')
+  for (const bad of [{ SMS_PROVIDER: 'console' }, { PAYMENT_GATEWAY: 'mock' }, { ZARINPAL_SANDBOX: '1' }, { APP_ORIGIN: 'http://a.ir' }, { DATA_KEY: 'short' }]) expect(() => loadEnv({ ...ok, ...bad })).toThrow()
+})
+test('آداپتور زرین‌پال', async () => {
+  const f = vi.fn(async (url: any, init: any) => { void init; return new Response(JSON.stringify({ data: String(url).includes('request') ? { code: 100, authority: 'A1' } : { code: 101, ref_id: 5 } })) })
+  const g = zarinpal({ merchantId: 'm', sandbox: false }, f as any)
+  expect((await g.request({ amountToman: 5000, description: 'd', callbackUrl: `${ORIGIN}/pay/callback` })).redirectUrl).toBe('https://payment.zarinpal.com/pg/StartPay/A1')
+  expect(JSON.parse(f.mock.calls[0]![1].body)).toMatchObject({ merchant_id: 'm', amount: 5000, currency: 'IRT' })
+  expect(await g.verify({ amountToman: 5000, authority: 'A1' })).toEqual({ ok: true, refId: '5' })
+})
+test('دادهٔ نمونه ساخته می‌شود', async () => {
+  const t = setup()
+  await seedDemo(t.deps.db, t.deps.config.dataKey)
+  expect(t.deps.db.all('SELECT * FROM blocks').length).toBeGreaterThan(80)
+})
