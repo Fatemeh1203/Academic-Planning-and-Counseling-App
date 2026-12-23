@@ -8,6 +8,8 @@ export interface Exam { id: string; subjectId: string | null; title: string; dat
 export interface Course { id: string; term: string; name: string; units: number; score: number | null }
 export interface Report {
   streak: number
+  /** دقیقه‌های انجام‌شده از ابتدا؛ هر دقیقه یک متر صعود. */
+  climbed: number
   byDay: { date: string; planned: number; done: number; focus: number }[]
   bySubject: { id: string; name: string; color: string; mastery: number; planned: number; done: number }[]
 }

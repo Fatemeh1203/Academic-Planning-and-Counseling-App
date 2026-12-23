@@ -25,7 +25,7 @@ export function authRoutes(deps: Deps) {
     if (b.purpose === 'reset') {
       if (byMobile(b.mobile)) sms.otp(b.mobile, otp).catch((e) => console.error('[sms]', e.message))
     } else {
-      try { await sms.otp(b.mobile, otp) } catch (e) { console.error('[sms]', (e as Error).message); throw new AppError(502, 'sms_failed', 'پیامک ارسال نشد. چند دقیقه دیگر امتحان کنید.') }
+      try { await sms.otp(b.mobile, otp) } catch (e) { console.error('[sms]', (e as Error).message); throw new AppError(502, 'sms_failed', 'پیامک نرفت. چند دقیقه دیگه امتحان کن.') }
     }
     return c.json({ ok: true, ...demoCode(otp) })
   })
@@ -34,12 +34,12 @@ export function authRoutes(deps: Deps) {
     const b = await body(c, z.object({
       mobile, code, password, name: text(60, 'نام'),
       birthYear: z.number().int().min(1320).max(1420), birthMonth: z.number().int().min(1).max(12),
-      acceptTerms: z.literal(true, 'برای ساخت حساب باید شرایط و حریم خصوصی را بپذیرید.'),
+      acceptTerms: z.literal(true, 'برای ساخت حساب باید شرایط و حریم خصوصی رو بپذیری.'),
     }))
-    if (ageFrom(b.birthYear, b.birthMonth) < 13) throw badInput('ساخت حساب از ۱۳ سالگی ممکن است.')
+    if (ageFrom(b.birthYear, b.birthMonth) < 13) throw badInput('ساخت حساب از ۱۳ سالگی ممکنه.')
     limiter.take(`signup-ip:${deps.getIp(c)}`, 20, 3_600_000)
     consumeOtp(deps, b.mobile, 'signup', b.code)
-    if (byMobile(b.mobile)) throw new AppError(409, 'exists', 'با این شماره حساب دارید. وارد شوید یا گذرواژه را بازیابی کنید.')
+    if (byMobile(b.mobile)) throw new AppError(409, 'exists', 'با این شماره حساب داری. وارد شو یا گذرواژه رو بازیابی کن.')
     const id = crypto.randomUUID()
     db.run('INSERT INTO users (id, mobile, name, password_hash, birth_year, birth_month, created_at) VALUES (?,?,?,?,?,?,?)', id, b.mobile, b.name, await hashPassword(b.password), b.birthYear, b.birthMonth, Date.now())
     const user = byMobile(b.mobile)!
@@ -49,7 +49,7 @@ export function authRoutes(deps: Deps) {
   })
 
   app.post('/login', async (c) => {
-    const b = await body(c, z.object({ mobile, password: z.string().min(1, 'گذرواژه را بنویسید.').max(128), code: code.optional() }))
+    const b = await body(c, z.object({ mobile, password: z.string().min(1, 'گذرواژه رو بنویس.').max(128), code: code.optional() }))
     const ip = deps.getIp(c)
     limiter.take(`login-ip:${ip}`, 30, MIN15)
     limiter.take(`login:${b.mobile}:${ip}`, 6, MIN15)
@@ -62,7 +62,7 @@ export function authRoutes(deps: Deps) {
     if (user.role !== 'student') {
       if (!b.code) {
         const otp = issueOtp(deps, user.mobile, 'login', ip)
-        try { await sms.otp(user.mobile, otp) } catch { throw new AppError(502, 'sms_failed', 'پیامک ارسال نشد. چند دقیقه دیگر امتحان کنید.') }
+        try { await sms.otp(user.mobile, otp) } catch { throw new AppError(502, 'sms_failed', 'پیامک نرفت. چند دقیقه دیگه امتحان کن.') }
         return c.json({ needsCode: true, ...demoCode(otp) })
       }
       consumeOtp(deps, user.mobile, 'login', b.code)
@@ -78,7 +78,7 @@ export function authRoutes(deps: Deps) {
     limiter.take(`reset-ip:${deps.getIp(c)}`, 20, 3_600_000)
     consumeOtp(deps, b.mobile, 'reset', b.code)
     const user = byMobile(b.mobile)
-    if (!user) throw badInput('کد درست نیست یا زمانش گذشته. کد تازه بگیرید.')
+    if (!user) throw badInput('کد درست نیست یا زمانش گذشته. کد تازه بگیر.')
     const hash = await hashPassword(b.password)
     db.tx(() => {
       db.run('UPDATE users SET password_hash = ? WHERE id = ?', hash, user.id)

@@ -13,6 +13,7 @@ import { Onboarding } from './pages/setup.tsx'
 import { AdminAudit, AdminMoney, AdminUsers, Slots, Student, Students } from './pages/staff.tsx'
 import { Focus, Gpa, Report } from './pages/tools.tsx'
 import type { Me } from './types.ts'
+import { Tizpa } from './art.tsx'
 import { Brand, Empty, Loading, Modal, NoticeProvider, useConfig, useMe } from './ui.tsx'
 
 type Item = [string, string, LucideIcon]
@@ -27,7 +28,7 @@ const Item = ({ to, label, icon: I, onClick }: { to: string; label: string; icon
 function Shell({ me }: { me: Me }) {
   const items = NAV[me.role], [more, setMore] = useState(false), logout = useLogout(), short = items.length > 5
   return (
-    <div className="shell"><aside className="side"><Link to={HOME[me.role]} className="brand"><Brand /></Link><nav aria-label="بخش‌ها">{items.map(([to, label, icon]) => <Item key={to} {...{ to, label, icon }} />)}<button onClick={logout}><LogOut aria-hidden />خروج</button></nav>{me.role === 'student' && <p className="foot">پلن {PLAN_COPY[me.plan].name}</p>}</aside>
+    <div className="shell"><aside className="side"><Link to={HOME[me.role]} className="brand"><Brand /></Link><nav aria-label="بخش‌ها">{items.map(([to, label, icon]) => <Item key={to} {...{ to, label, icon }} />)}<button onClick={logout}><LogOut aria-hidden />خروج</button></nav>{me.role === 'student' && <div className="foot"><Tizpa size={96} /><p>پلن {PLAN_COPY[me.plan].name}</p></div>}</aside>
       <main className="main"><Outlet /></main>
       <nav className="tabs" aria-label="بخش‌ها">{(short ? items.slice(0, 4) : items).map(([to, label, icon]) => <Item key={to} {...{ to, label, icon }} />)}{short && <button onClick={() => setMore(true)}><Menu aria-hidden />بیشتر</button>}</nav>
       {more && <Modal title="بخش‌های دیگر" onClose={() => setMore(false)}><nav className="more">{items.slice(4).map(([to, label, icon]) => <Item key={to} {...{ to, label, icon }} onClick={() => setMore(false)} />)}<button onClick={logout}><LogOut aria-hidden />خروج</button></nav></Modal>}</div>
@@ -49,7 +50,7 @@ const S = (P: (p: { me: Me }) => ReactNode) => <Guard role="student">{(me) => <P
 class Crash extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() { return { failed: true } }
-  render() { return this.state.failed ? <Empty title="این صفحه به مشکل خورد"><p>داده‌های ذخیره‌شده سر جایشان هستند.</p><button className="btn" onClick={() => window.location.reload()}>بارگذاری دوباره</button></Empty> : this.props.children }
+  render() { return this.state.failed ? <Empty title="این صفحه به مشکل خورد"><p>نگران نباش، هرچی ذخیره کردی سر جاشه.</p><button className="btn" onClick={() => window.location.reload()}>بارگذاری دوباره</button></Empty> : this.props.children }
 }
 
 function Top() {
@@ -75,7 +76,7 @@ export function App() {
           <Route path="/counselor" element={<Guard role="counselor">{() => <Students />}</Guard>} /><Route path="/counselor/slots" element={<Guard role="counselor">{() => <Slots />}</Guard>} /><Route path="/counselor/:id" element={<Guard role="counselor">{() => <Student />}</Guard>} />
           <Route path="/admin" element={<Guard role="admin">{() => <AdminUsers />}</Guard>} /><Route path="/admin/money" element={<Guard role="admin">{() => <AdminMoney />}</Guard>} /><Route path="/admin/audit" element={<Guard role="admin">{() => <AdminAudit />}</Guard>} />
         </Route>
-        <Route path="*" element={<Empty title="این صفحه پیدا نشد"><Link className="btn" to="/">صفحهٔ اصلی</Link></Empty>} />
+        <Route path="*" element={<Empty title="این مسیر به جایی نمی‌رسه"><Link className="btn" to="/">صفحهٔ اصلی</Link></Empty>} />
       </Routes></NoticeProvider></QueryClientProvider></Crash>
   )
 }

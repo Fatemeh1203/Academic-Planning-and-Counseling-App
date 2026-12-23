@@ -43,10 +43,10 @@ export function accountRoutes(deps: Deps) {
   app.post('/guardian/request', async (c) => {
     const b = await body(c, z.object({ mobile }))
     const u = c.var.user
-    if (!isMinor(u)) throw badInput('برای حساب شما رضایت والد لازم نیست.')
-    if (b.mobile === u.mobile) throw badInput('شمارهٔ والد باید با شمارهٔ خودتان فرق داشته باشد.')
+    if (!isMinor(u)) throw badInput('برای حساب تو رضایت والد لازم نیست.')
+    if (b.mobile === u.mobile) throw badInput('شمارهٔ والد باید با شمارهٔ خودت فرق داشته باشه.')
     const otp = issueOtp(deps, b.mobile, 'guardian', deps.getIp(c), u.id)
-    try { await sms.guardianConsent(b.mobile, otp) } catch { throw new AppError(502, 'sms_failed', 'پیامک ارسال نشد. چند دقیقه دیگر امتحان کنید.') }
+    try { await sms.guardianConsent(b.mobile, otp) } catch { throw new AppError(502, 'sms_failed', 'پیامک نرفت. چند دقیقه دیگه امتحان کن.') }
     return c.json({ ok: true, ...(config.production ? {} : { demoCode: otp }) })
   })
   app.post('/guardian/confirm', async (c) => {

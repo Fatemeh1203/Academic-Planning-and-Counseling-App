@@ -29,7 +29,7 @@ export function billingRoutes(deps: Deps) {
     const u = c.var.user
     requireGuardian(u)
     limiter.take(`checkout:${u.id}`, 10, 3_600_000)
-    if (PLAN_RANK[planId] < PLAN_RANK[c.var.plan]) throw badInput('پلن فعلی شما بالاتر است. پس از پایان آن می‌توانید پلن دیگری بگیرید.')
+    if (PLAN_RANK[planId] < PLAN_RANK[c.var.plan]) throw badInput('پلن الانت بالاتره. بعد از تموم شدنش می‌تونی پلن دیگه‌ای بگیری.')
     // مبلغ همیشه همین‌جا و از پایگاه داده حساب می‌شود، نه از درخواست مرورگر.
     const { amount } = quote(db, u.id, planId)
     let r
@@ -37,7 +37,7 @@ export function billingRoutes(deps: Deps) {
       r = await gateway.request({ amountToman: amount, description: `اشتراک ۳۰ روزهٔ ${PLAN_COPY[planId].name}`, callbackUrl: `${config.origin}/pay/callback` })
     } catch (e) {
       console.error('[payment]', (e as Error).message)
-      throw new AppError(502, 'gateway_failed', 'درگاه پرداخت پاسخ نداد. چند دقیقه دیگر امتحان کنید.')
+      throw new AppError(502, 'gateway_failed', 'درگاه پرداخت جواب نداد. چند دقیقه دیگه امتحان کن.')
     }
     db.tx(() => {
       // فقط آخرین پرداخت باز معتبر است؛ وگرنه اعتبار ارتقا دو بار مصرف می‌شد. پرداختِ تأییدنشده را درگاه برمی‌گرداند.
@@ -60,7 +60,7 @@ export function billingRoutes(deps: Deps) {
     if (b.status !== 'OK') { db.run("UPDATE payments SET status='failed' WHERE id=? AND status='pending'", p.id); return reply(find()!) }
     let v
     try { v = await gateway.verify({ amountToman: p.amount_toman, authority: b.authority }) }
-    catch { throw new AppError(502, 'gateway_failed', 'تأیید پرداخت از درگاه گرفته نشد. همین صفحه را دوباره باز کنید.') }
+    catch { throw new AppError(502, 'gateway_failed', 'تأیید پرداخت از درگاه گرفته نشد. همین صفحه رو دوباره باز کن.') }
     db.tx(() => {
       // شرط status مانع فعال‌سازی دوباره در درخواست‌های هم‌زمان می‌شود.
       const changed = db.run("UPDATE payments SET status=?, ref_id=?, paid_at=? WHERE id=? AND status IN ('pending','superseded')", v.ok ? 'paid' : 'failed', v.refId, v.ok ? Date.now() : null, p.id).changes

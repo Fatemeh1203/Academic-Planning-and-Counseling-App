@@ -21,9 +21,9 @@ export function startSession(c: Ctx, { db, config }: Deps, user: UserRow) {
 export const requireUser = (deps: Deps) =>
   createMiddleware<AppEnv>(async (c, next) => {
     const { db, config } = deps
-    const deny = () => { clearToken(c, config.production); return new AppError(401, 'signed_out', 'لطفاً دوباره وارد شوید.') }
+    const deny = () => { clearToken(c, config.production); return new AppError(401, 'signed_out', 'دوباره وارد شو.') }
     const token = readToken(c, config.production)
-    if (!token) throw new AppError(401, 'signed_out', 'لطفاً وارد شوید.')
+    if (!token) throw new AppError(401, 'signed_out', 'اول وارد شو.')
     const hash = hashToken(token), now = Date.now()
     const s = db.get<{ user_id: string; last_seen_at: number; expires_at: number }>('SELECT * FROM sessions WHERE id_hash = ?', hash)
     if (!s) throw deny()
@@ -42,7 +42,7 @@ export const isMinor = (u: UserRow) => u.birth_year !== null && u.birth_month !=
 
 /** کاربر زیر ۱۸ سال بدون رضایت والد نه پرداخت می‌کند و نه با مشاور در تماس است. */
 export function requireGuardian(u: UserRow) {
-  if (isMinor(u) && !u.guardian_consent_at) throw new AppError(403, 'needs_guardian', 'برای این کار رضایت پدر، مادر یا سرپرست لازم است. از بخش حساب آن را ثبت کنید.')
+  if (isMinor(u) && !u.guardian_consent_at) throw new AppError(403, 'needs_guardian', 'برای این کار رضایت پدر، مادر یا سرپرست لازمه. از بخش حساب ثبتش کن.')
 }
 
 export function meDto(db: Deps['db'], u: UserRow) {

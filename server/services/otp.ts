@@ -17,7 +17,7 @@ export function issueOtp({ db, config, limiter }: Deps, mobile: string, purpose:
 
 /** کد یک‌بارمصرف است و پس از چند تلاش اشتباه می‌سوزد. */
 export function consumeOtp({ db, config }: Deps, mobile: string, purpose: OtpPurpose, code: string, subject = '') {
-  const bad = () => badInput('کد درست نیست یا زمانش گذشته. کد تازه بگیرید.')
+  const bad = () => badInput('کد درست نیست یا زمانش گذشته. کد تازه بگیر.')
   const row = db.get<{ id: string; code_hash: string; attempts: number }>(
     'SELECT id, code_hash, attempts FROM otps WHERE mobile = ? AND purpose = ? AND used_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1', mobile, purpose, Date.now())
   if (!row || row.attempts >= MAX_ATTEMPTS) throw bad()

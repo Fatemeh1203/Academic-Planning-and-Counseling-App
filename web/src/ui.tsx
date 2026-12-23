@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
 import { Link } from 'react-router'
 import { MONTHS, clock, fa, fromJ, jMonthLength, toJ, todayInTehran, WEEKDAYS, jShort, tehranDateOf, tehranMinutesOf, weekdayIndex } from '../../shared/dates.ts'
 import { ApiError, get } from './api.ts'
+import { Tizpa, type Mood } from './art.tsx'
 import type { Me, PublicConfig } from './types.ts'
 
 // ---------- داده
@@ -28,7 +29,7 @@ export function NoticeProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="toasts" role="status" aria-live="polite">{toasts.map((t) => <div key={t.id} className={t.bad ? 'toast bad' : 'toast'}>{t.text}</div>)}</div>
       {offer && (
-        <Modal title="این بخش در پلن بالاتر است" onClose={() => setOffer(null)}>
+        <Modal title="این یکی تو پلن بالاتره" onClose={() => setOffer(null)}>
           <p>{offer}</p>
           <div className="actions"><Link className="btn primary" to="/app/billing" onClick={() => setOffer(null)}>دیدن پلن‌ها</Link><Button onClick={() => setOffer(null)}>بعداً</Button></div>
         </Modal>
@@ -51,7 +52,7 @@ export function useAct() {
     } catch (e) {
       const x = e as ApiError
       if (x.code === 'needs_plan') upsell(x.message)
-      else toast(x instanceof ApiError ? x.message : 'مشکلی پیش آمد. دوباره امتحان کنید.', true)
+      else toast(x instanceof ApiError ? x.message : 'یه مشکلی پیش اومد. دوباره امتحان کن.', true)
       if (x.status === 401) qc.invalidateQueries({ queryKey: ['me'] })
     } finally { setBusy(false) }
   }, [qc, toast, upsell])
@@ -111,7 +112,7 @@ export const TimeSelect = ({ label, value, onChange, from = 300 }: { label: stri
 )
 
 // ---------- وضعیت‌ها
-export const Empty = ({ title, children }: { title: string; children?: ReactNode }) => <div className="empty"><h3>{title}</h3>{children}</div>
+export const Empty = ({ title, mood = 'sleep', children }: { title: string; mood?: Mood; children?: ReactNode }) => <div className="empty"><Tizpa mood={mood} head size={92} /><h3>{title}</h3>{children}</div>
 export const Loading = () => <div className="loading" role="status" aria-label="در حال بارگذاری"><i /><i /><i /></div>
 export function Loaded<T>({ q, children }: { q: { data: T | undefined; error: Error | null; refetch: () => unknown }; children: (d: T) => ReactNode }) {
   if (q.data !== undefined) return <>{children(q.data)}</>
@@ -119,10 +120,10 @@ export function Loaded<T>({ q, children }: { q: { data: T | undefined; error: Er
   return <Loading />
 }
 export const Gate = ({ title, children }: { title: string; children: ReactNode }) => (
-  <div className="gate"><Lock aria-hidden /><h2>{title}</h2><div>{children}</div><Link className="btn primary" to="/app/billing">دیدن پلن‌ها</Link></div>
+  <div className="gate"><div className="gate-text"><h2><Lock aria-hidden /> {title}</h2><div>{children}</div><Link className="btn cta" to="/app/billing">دیدن پلن‌ها</Link></div><Tizpa mood="think" size={150} /></div>
 )
 export const PageHead = ({ title, sub, children }: { title: string; sub?: ReactNode; children?: ReactNode }) => (
   <header className="page-head"><div><h1>{title}</h1>{sub && <p>{sub}</p>}</div>{children && <div className="actions">{children}</div>}</header>
 )
 export const when = (ms: number) => { const d = tehranDateOf(ms); return `${WEEKDAYS[weekdayIndex(d)]} ${jShort(d)}، ${clock(tehranMinutesOf(ms))}` }
-export const Brand = () => <span className="brand"><svg viewBox="0 0 40 40" aria-hidden><rect x="24" y="2" width="14" height="16" rx="3.5" className="b1" /><rect x="24" y="22" width="14" height="16" rx="3.5" /><rect x="2" y="2" width="18" height="9" rx="3.5" /><rect x="2" y="15" width="18" height="23" rx="3.5" className="b2" /></svg>هم‌مسیر</span>
+export const Brand = () => <span className="brand"><Tizpa head size={40} />هم‌مسیر</span>

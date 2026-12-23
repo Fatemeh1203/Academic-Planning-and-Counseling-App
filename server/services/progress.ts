@@ -20,7 +20,8 @@ export function progress(db: Db, userId: string, days: number) {
     planned: blocks.filter((b) => b.subject_id === s.id).reduce((a, b) => a + b.duration_min, 0),
     done: blocks.filter((b) => b.subject_id === s.id && b.done_at).reduce((a, b) => a + b.duration_min, 0),
   })).sort((a, b) => b.done - a.done)
-  return { from, today, byDay, bySubject, streak: streak(db, userId, today) }
+  const climbed = db.get<{ m: number | null }>('SELECT SUM(duration_min) AS m FROM blocks WHERE user_id = ? AND done_at IS NOT NULL', userId)?.m ?? 0
+  return { from, today, byDay, bySubject, streak: streak(db, userId, today), climbed }
 }
 
 /** روزهای پیاپی با دست‌کم یک بلوک انجام‌شده یا نوبت تمرکز. امروزِ خالی زنجیره را نمی‌شکند. */

@@ -7,7 +7,7 @@ export class RateLimiter {
   take(key: string, max: number, windowMs: number, now = Date.now()) {
     let h = this.hits.get(key)
     if (!h || h.reset <= now) this.hits.set(key, (h = { n: 0, reset: now + windowMs }))
-    if (++h.n > max) throw new AppError(429, 'rate_limited', 'تعداد درخواست‌ها زیاد بود. کمی صبر کنید و دوباره امتحان کنید.')
+    if (++h.n > max) throw new AppError(429, 'rate_limited', 'تعداد درخواست‌ها زیاد بود. یه کم صبر کن و دوباره امتحان کن.')
     if (this.hits.size > 50_000) this.sweep(now)
   }
   clear(key: string) { this.hits.delete(key) }

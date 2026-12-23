@@ -41,10 +41,10 @@ function score(s: PlannerSubject, exams: PlannerExam[], from: ISODate) {
 function reasonFor(s: PlannerSubject, exams: PlannerExam[], from: ISODate) {
   const d = daysToExam(s.id, exams, from)
   const why: string[] = []
-  if (d <= 21) why.push('امتحان نزدیک است')
-  if (s.mastery <= 2) why.push('تسلط هنوز کم است')
-  if (s.weight >= 4) why.push('اهمیت بالایی دارد')
-  if (!why.length) why.push(s.mastery >= 4 ? 'برای حفظ آمادگی' : 'سهم متعادل')
+  if (d <= 21) why.push('امتحانش نزدیکه')
+  if (s.mastery <= 2) why.push('هنوز روش مسلط نیستی')
+  if (s.weight >= 4) why.push('درس مهمیه')
+  if (!why.length) why.push(s.mastery >= 4 ? 'برای اینکه یادت نره' : 'سهم متعادل')
   return why.join('، ')
 }
 

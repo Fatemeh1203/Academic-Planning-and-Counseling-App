@@ -1,9 +1,10 @@
 import { Trash2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { FIELDS, isMiddle, isUniversity, LEVELS, SUBJECT_COLORS, suggestedSubjects, type Field, type Level } from '../../../shared/catalog.ts'
 import { hours, hoursShort, WEEKDAYS } from '../../../shared/dates.ts'
+import { Tizpa, type Mood } from '../art.tsx'
 import { patch, post } from '../api.ts'
 import type { Me } from '../types.ts'
 import { Brand, Button, Input, Rating, Select, TimeSelect, useAct } from '../ui.tsx'
@@ -23,6 +24,8 @@ export const Availability = ({ value, onChange }: { value: number[]; onChange: (
   ))}</div>
 )
 
+const Ask = ({ mood, title, children }: { mood: Mood; title: string; children: ReactNode }) => <div className="ask"><Tizpa mood={mood} size={104} /><div className="bubble"><h1>{title}</h1><p>{children}</p></div></div>
+
 export function Onboarding({ me }: { me: Me }) {
   const [step, setStep] = useState(0), [level, setLevel] = useState<Level>((me.level as Level) ?? 'g12'), [field, setField] = useState<Field>((me.field as Field) ?? 'science')
   const [av, setAv] = useState(me.availability), [start, setStart] = useState(me.dayStartMin), [list, setList] = useState<{ name: string; weight: number; mastery: number }[]>([]), [name, setName] = useState('')
@@ -39,16 +42,16 @@ export function Onboarding({ me }: { me: Me }) {
   }
   return (
     <main className="wizard"><Brand /><div className="progress" role="img" aria-label={`مرحلهٔ ${step + 1} از ۳`}>{[0, 1, 2].map((i) => <i key={i} className={i <= step ? 'on' : ''} />)}</div>
-      {step === 0 && <><h1>سلام {me.name}، در چه مقطعی هستید؟</h1><LevelFields level={level} field={field} onChange={(l, f) => { setLevel(l); setField(f) }} />
+      {step === 0 && <><Ask mood="cheer" title={`سلام ${me.name}! من تیزپام. چه مقطعی درس می‌خونی؟`}>سه تا سؤال می‌پرسم و هفته‌ات رو می‌چینم.</Ask><LevelFields level={level} field={field} onChange={(l, f) => { setLevel(l); setField(f) }} />
         <div className="actions"><Button kind="primary" onClick={() => { setList(suggestedSubjects(level, field).slice(0, max).map((s) => ({ ...s, mastery: 3 }))); setStep(1) }}>ادامه</Button></div></>}
-      {step === 1 && <><h1>هر روز چقدر وقت آزاد دارید؟</h1><p>واقع‌بینانه بگویید. وقت مدرسه، دانشگاه و کلاس را حساب نکنید.</p><Availability value={av} onChange={setAv} /><TimeSelect label="معمولاً از چه ساعتی شروع می‌کنید؟" value={start} onChange={(v) => setStart(Math.min(v, 1320))} />
+      {step === 1 && <><Ask mood="think" title="هر روز چقدر وقت آزاد داری؟">روراست باش! وقت مدرسه، دانشگاه و کلاس رو حساب نکن.</Ask><Availability value={av} onChange={setAv} /><TimeSelect label="معمولاً از چه ساعتی شروع می‌کنی؟" value={start} onChange={(v) => setStart(Math.min(v, 1320))} />
         <div className="actions"><Button kind="primary" onClick={() => setStep(2)}>ادامه</Button><Button onClick={() => setStep(0)}>قبلی</Button></div></>}
-      {step === 2 && <><h1>درس‌ها و میزان تسلط</h1><p>برای درسی که در آن ضعیف‌ترید عدد کمتری بگذارید تا وقت بیشتری بگیرد.</p>
+      {step === 2 && <><Ask mood="happy" title="تو هر درس چقدر قوی هستی؟">هرجا ضعیف‌تری عدد کمتری بده تا وقت بیشتری بگیره. خجالت نداره!</Ask>
         {list.map((s, i) => { const set = (p: object) => setList(list.map((x, k) => (k === i ? { ...x, ...p } : x))); return (
           <section className="panel" key={i}><header><h3>{s.name}</h3><Button kind="icon" aria-label={`حذف ${s.name}`} onClick={() => setList(list.filter((_, k) => k !== i))}><Trash2 /></Button></header>
             <div className="two fold"><Rating label="تسلط" low="ضعیف" high="قوی" value={s.mastery} onChange={(mastery) => set({ mastery })} /><Rating label="اهمیت" low="کم" high="زیاد" value={s.weight} onChange={(weight) => set({ weight })} /></div></section>) })}
-        {list.length < max ? <form className="actions" onSubmit={(e) => { e.preventDefault(); add() }}><Input label="افزودن درس" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /><Button type="submit">افزودن</Button></form> : <p>در پلن فعلی تا همین تعداد درس می‌توانید داشته باشید.</p>}
-        <div className="actions"><Button kind="primary" busy={busy} onClick={finish}>{list.length ? 'برنامه‌ام را بچین' : 'رفتن به برنامه'}</Button><Button onClick={() => setStep(1)}>قبلی</Button></div></>}
+        {list.length < max ? <form className="actions" onSubmit={(e) => { e.preventDefault(); add() }}><Input label="افزودن درس" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} /><Button type="submit">افزودن</Button></form> : <p>تو پلن شروع تا همین تعداد درس جا می‌شه.</p>}
+        <div className="actions"><Button kind="primary" busy={busy} onClick={finish}>{list.length ? 'برنامه‌ام رو بچین' : 'رفتن به برنامه'}</Button><Button onClick={() => setStep(1)}>قبلی</Button></div></>}
     </main>
   )
 }

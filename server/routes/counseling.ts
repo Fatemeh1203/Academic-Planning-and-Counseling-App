@@ -16,7 +16,7 @@ export function counselingRoutes(deps: Deps) {
   const app = new Hono<AppEnv>()
 
   app.use(async (c, next) => {
-    if (!c.var.ent.chat) throw needsPlan('گفت‌وگو و جلسه با مشاور در پلن «مشاور» فعال می‌شود.')
+    if (!c.var.ent.chat) throw needsPlan('گفت‌وگو و جلسه با مشاور، با پلن «مشاور» باز می‌شه.')
     requireGuardian(c.var.user)
     if (!c.var.user.counselor_id) {
       assignCounselor(db, c.var.user.id)
@@ -25,7 +25,7 @@ export function counselingRoutes(deps: Deps) {
     await next()
   })
   const counselorOf = (u: UserRow) => {
-    if (!u.counselor_id) throw new AppError(409, 'no_counselor', 'هنوز مشاوری برای شما تعیین نشده است. به‌زودی خبر می‌دهیم.')
+    if (!u.counselor_id) throw new AppError(409, 'no_counselor', 'مشاورت هنوز تعیین نشده. تعیین که شد، همین‌جا می‌بینی‌اش.')
     return u.counselor_id
   }
   /** جلسه‌های رزروشده در همین دورهٔ اشتراک. */
@@ -59,16 +59,16 @@ export function counselingRoutes(deps: Deps) {
 
   app.post('/slots/:id/book', async (c) => {
     const b = await body(c, z.object({ topic: text(300, 'موضوع جلسه') })), u = c.var.user, sid = param(c)
-    if (used(u.id) >= c.var.ent.sessionsPerPeriod) throw badInput('جلسه‌های این دوره را رزرو کرده‌اید.')
+    if (used(u.id) >= c.var.ent.sessionsPerPeriod) throw badInput('جلسه‌های این دوره رو رزرو کردی.')
     // شرط student_id IS NULL رزرو هم‌زمان دو نفر را ناممکن می‌کند.
     const r = db.run('UPDATE slots SET student_id=?, booked_at=?, topic_enc=? WHERE id=? AND counselor_id=? AND student_id IS NULL AND starts_at > ?',
       u.id, Date.now(), seal(config.dataKey, b.topic, sid), sid, counselorOf(u), Date.now() + 2 * HOUR)
-    if (!r.changes) throw new AppError(409, 'slot_taken', 'این نوبت دیگر آزاد نیست. نوبت دیگری انتخاب کنید.')
+    if (!r.changes) throw new AppError(409, 'slot_taken', 'این نوبت پر شد. یکی دیگه انتخاب کن.')
     return c.json({ ok: true })
   })
   app.post('/slots/:id/cancel', (c) => {
     const r = db.run('UPDATE slots SET student_id=NULL, booked_at=NULL, topic_enc=NULL, meeting_url=NULL, note_enc=NULL WHERE id=? AND student_id=? AND starts_at > ?', param(c), c.var.user.id, Date.now() + 24 * HOUR)
-    if (!r.changes) throw badInput('لغو جلسه تا ۲۴ ساعت پیش از شروع ممکن است.')
+    if (!r.changes) throw badInput('جلسه رو فقط تا ۲۴ ساعت قبل از شروعش می‌شه لغو کرد.')
     return c.json({ ok: true })
   })
   return app
