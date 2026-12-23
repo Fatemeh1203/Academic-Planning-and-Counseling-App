@@ -94,18 +94,22 @@ export function generatePlan(input: PlannerInput): { blocks: PlannedBlock[]; all
   const seen = new Map<string, number>()
   const blocks: PlannedBlock[] = []
 
+  let slotsLeft = total
   for (const { date, starts } of slots) {
     const today = new Map<string, number>()
+    // سهم امروزِ هر درس متناسب با نوبت‌های باقی‌مانده‌اش است تا چیزی برای آخر هفته تلنبار نشود.
+    const share = starts.length / slotsLeft
+    const need = new Map(input.subjects.map((s) => {
+      const d = daysToExam(s.id, input.exams, date)
+      return [s.id, left.get(s.id)! * share + (d <= 2 ? 1 : 0) + scores.get(s.id)! / 1000]
+    }))
+    const maxSame = Math.max(1, Math.ceil(starts.length / 2))
     let prev: string | null = null
     for (const startMin of starts) {
-      const rank = (s: PlannerSubject) => {
-        const remaining = left.get(s.id)!
-        const d = daysToExam(s.id, input.exams, date)
-        const lastChance = input.exams.some((e) => e.subjectId === s.id) && d <= 2 ? 3 : 0
-        // امتحانی که گذشته نباید باز هم اولویت بگیرد.
-        return remaining / quota.get(s.id)! + lastChance - (today.get(s.id) ?? 0) * 1.2 - (s.id === prev ? 2 : 0) + scores.get(s.id)! / 1000
-      }
-      const pick: PlannerSubject | undefined = input.subjects.filter((s) => left.get(s.id)! > 0).sort((a, b) => rank(b) - rank(a) || a.id.localeCompare(b.id))[0]
+      const rank = (s: PlannerSubject) => need.get(s.id)! - (today.get(s.id) ?? 0)
+      const open: PlannerSubject[] = input.subjects.filter((s) => left.get(s.id)! > 0).sort((a, b) => rank(b) - rank(a) || a.id.localeCompare(b.id))
+      // تنوع اولویت دارد: پشت سر هم نبودن، سپس بیش از نیمی از روز نبودن؛ مگر درس دیگری نمانده باشد.
+      const pick = open.find((s) => s.id !== prev && (today.get(s.id) ?? 0) < maxSame) ?? open.find((s) => s.id !== prev) ?? open[0]
       if (!pick) break
       const n = seen.get(pick.id) ?? 0
       const kind: BlockKind = daysToExam(pick.id, input.exams, date) <= 2 ? 'review' : (['study', 'practice', 'review'] as const)[n % 3]!
@@ -115,6 +119,7 @@ export function generatePlan(input: PlannerInput): { blocks: PlannedBlock[]; all
       today.set(pick.id, (today.get(pick.id) ?? 0) + 1)
       prev = pick.id
     }
+    slotsLeft -= starts.length
   }
 
   const allocations = input.subjects

@@ -50,3 +50,8 @@ test('معدل', () => {
   expect(average([{ term: '1', units: 3, score: 20 }, { term: '1', units: 1, score: 12 }, { term: '1', units: 3, score: null }])).toEqual({ gpa: 18, units: 4 })
   expect(neededAverage(15, 30, 16, 30)).toBe(17)
 })
+test('نزدیک امتحان هم یک درس پشت سر هم تکرار نمی‌شود', () => {
+  const subjects = [S('a', 5, 2), S('b', 4, 2), S('c', 4, 3), S('d', 2, 4)]
+  const { blocks } = generatePlan({ ...base, subjects, availability: [250, 250, 200, 250, 200, 300, 150], exams: [{ subjectId: 'a', date: addDays(from, 4), title: 'x' }] })
+  for (let i = 1; i < blocks.length; i++) if (blocks[i]!.date === blocks[i - 1]!.date) expect(blocks[i]!.subjectId).not.toBe(blocks[i - 1]!.subjectId)
+})

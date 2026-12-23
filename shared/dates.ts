@@ -64,3 +64,5 @@ export function ageFrom(birthYear: number, birthMonth: number, today = todayInTe
   const j = toJ(today)
   return j.jy - birthYear - (j.jm > birthMonth ? 0 : 1)
 }
+/** برای عددهای درشت: ۱۶٫۷ ساعت */
+export const hoursShort = (min: number) => (min < 60 ? `${fa(min)} دقیقه` : `${fa(Math.round(min / 6) / 10).replace('.', '٫')} ساعت`)

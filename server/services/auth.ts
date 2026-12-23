@@ -1,6 +1,6 @@
 import { createMiddleware } from 'hono/factory'
 import { ageFrom } from '../../shared/dates.ts'
-import { ENTITLEMENTS } from '../../shared/plans.ts'
+import { ENTITLEMENTS, type PlanId } from '../../shared/plans.ts'
 import type { AppEnv, Ctx, Deps, UserRow } from '../context.ts'
 import { hashToken, randomToken } from '../lib/crypto.ts'
 import { AppError } from '../lib/errors.ts'
@@ -46,7 +46,7 @@ export function requireGuardian(u: UserRow) {
 }
 
 export function meDto(db: Deps['db'], u: UserRow) {
-  const sub = activeSub(db, u.id), plan = sub?.plan_id ?? 'free'
+  const sub = activeSub(db, u.id), plan: PlanId = sub?.plan_id ?? 'free'
   const counselor = u.counselor_id ? db.get<{ name: string }>('SELECT name FROM users WHERE id = ?', u.counselor_id) : undefined
   return {
     id: u.id, name: u.name, mobile: u.mobile, role: u.role, level: u.level, field: u.field,

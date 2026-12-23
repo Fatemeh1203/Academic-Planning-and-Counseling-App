@@ -1,0 +1,1 @@
+{ "name": "هم‌مسیر", "short_name": "هم‌مسیر", "lang": "fa", "dir": "rtl", "start_url": "/app", "display": "standalone", "background_color": "#ffffff", "theme_color": "#06605c", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
